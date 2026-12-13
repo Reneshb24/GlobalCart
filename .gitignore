@@ -13,3 +13,4 @@ coverage/
 *.cors-backup*
 *.test-backup*
 .tmp_chrome*
+.neon
