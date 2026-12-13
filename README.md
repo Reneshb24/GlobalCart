@@ -132,6 +132,7 @@ You can test all portals immediately using these credentials:
 
 ### Database & ORM
 - **Database Engine**: PostgreSQL 16 (Neon Serverless Postgres / Supabase / Render Managed Postgres)
+  - *Migration History*: GlobalCart **primarily used CockroachDB Cloud** during initial development and was cleanly migrated to standard **PostgreSQL** (`provider = "postgresql"`) after the CockroachDB subscription ended, preserving all tables, relations, and ACID transaction semantics.
 - **ORM**: Prisma 6.19.3 (Native PostgreSQL provider, auto-generated type-safe queries)
 
 ### Libraries & Dependencies

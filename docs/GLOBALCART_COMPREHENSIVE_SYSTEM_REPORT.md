@@ -142,6 +142,7 @@ graph TD
 
 ### Database Layer
 - **Engine**: PostgreSQL 16 (Neon Serverless Postgres / Supabase / Render Managed Postgres)
+- **Migration History**: GlobalCart **primarily used CockroachDB Cloud** during initial development and was migrated to standard **PostgreSQL** (`provider = "postgresql"`) after the CockroachDB subscription ended.
 - **Architecture**: Serverless / Managed Relational SQL with Connection Pooling
 - **Consistency**: ACID Transactions with Optimistic/Serializable Conflict Retries (`P2034`)
 
