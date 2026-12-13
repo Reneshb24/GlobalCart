@@ -7,7 +7,7 @@
 3. **Vendor Partner & Seller Hub (`/vendor`)** — Dedicated portal for verified merchants and new sellers: self-service business onboarding with nearest fulfillment warehouse selection, publish catalog listings with 4 camera angle image inputs (URLs or direct local device file uploads with `POST /api/upload`), monitor warehouse inventory for their SKUs, delete out-of-stock listings, and manage order fulfillment lines assigned strictly to their store.
 4. **Warehouse & Multi-Hub Fulfillment Operations** — Distributed inventory control across regional hubs (US East, EU Central, APAC South). Dynamic stock aggregation ($\text{Available} = \sum (\text{OnHand} - \text{Reserved})$), atomic checkout reservation, and carrier dispatch tracking.
 
-The platform bridges modern consumer storefront aesthetics with high-density enterprise operations, backed by distributed CockroachDB storage, Prisma ORM, Express TypeScript API modules, and React 19 edge delivery on Vercel.
+The platform bridges modern consumer storefront aesthetics with high-density enterprise operations, backed by managed PostgreSQL (Neon Serverless Postgres / Supabase / Render Postgres), Prisma ORM, Express TypeScript API modules, and React 19 edge delivery on Vercel.
 
 ---
 
@@ -19,7 +19,7 @@ The platform bridges modern consumer storefront aesthetics with high-density ent
 | **Admin Control Panel** | **Vercel** | **[https://global-cart-three.vercel.app/admin](https://global-cart-three.vercel.app/admin)** | **Protected / Live** |
 | **Vendor Partner Portal** | **Vercel** | **[https://global-cart-three.vercel.app/vendor](https://global-cart-three.vercel.app/vendor)** | **Protected / Live** |
 | **API Backend Server** | **Render** | **[https://globalcart-api.onrender.com](https://globalcart-api.onrender.com)** | **Healthy (`200 OK`)** |
-| **Database Cluster** | **CockroachDB Cloud** | Provisioned Serverless Cluster | **Connected** |
+| **Database Cluster** | **PostgreSQL (Neon / Render)** | Provisioned Serverless PostgreSQL | **Connected** |
 | **Master Documentation** | **GitHub** | **[GLOBALCART_COMPREHENSIVE_SYSTEM_REPORT.md](https://github.com/Reneshb24/GlobalCart/blob/main/docs/GLOBALCART_COMPREHENSIVE_SYSTEM_REPORT.md)** | **Read Full Spec** |
 
 ---
@@ -131,8 +131,8 @@ You can test all portals immediately using these credentials:
 - **Hosting**: Render (Web Service container with health check monitoring)
 
 ### Database & ORM
-- **Database Engine**: CockroachDB Cloud (Distributed SQL, PostgreSQL-wire compatible)
-- **ORM**: Prisma 6.19.3 (Native CockroachDB dialect, auto-generated type-safe queries)
+- **Database Engine**: PostgreSQL 16 (Neon Serverless Postgres / Supabase / Render Managed Postgres)
+- **ORM**: Prisma 6.19.3 (Native PostgreSQL provider, auto-generated type-safe queries)
 
 ### Libraries & Dependencies
 
@@ -146,7 +146,7 @@ You can test all portals immediately using these credentials:
 #### Backend Dependencies:
 - `express`: Lightweight web application framework
 - `@prisma/client`: Auto-generated database query builder
-- `pg`: Native PostgreSQL client driver for CockroachDB connection pooling
+- `pg`: Native PostgreSQL client driver for PostgreSQL connection pooling
 - `dotenv`: Runtime environment variable injector
 - `cors`: Configurable cross-origin resource sharing
 - `zod`: Declarative schema validation
@@ -183,7 +183,7 @@ GlobalCart/
 │
 ├── backend/                      # Express 5 + TypeScript Backend API
 │   ├── prisma/
-│   │   └── schema.prisma         # CockroachDB database schema definition
+│   │   └── schema.prisma         # PostgreSQL database schema definition
 │   ├── uploads/                  # Local device uploaded product image storage
 │   ├── tests/                    # 51 Automated Integration & Unit Test Suites
 │   │   ├── checkout_loyalty.test.ts
@@ -323,7 +323,7 @@ npm --prefix backend exec tsx backend/tests/master_frontend_e2e.ts
 ```
 
 3. **Deterministic Local Offline Engine (`USE_LOCAL_MOCK_DB=true`)**:
-For development or testing environments on restricted networks (e.g. university or corporate firewalls blocking outbound CockroachDB port `26257`), set `USE_LOCAL_MOCK_DB=true` in `backend/.env`. GlobalCart activates an in-memory Prisma client that models all relations, UUID generation, transactions, aggregates, and groupings without any external database dependency. In production on Render/Vercel, the system connects directly to CockroachDB Cloud with TLS verification.
+For development or testing environments on restricted networks (e.g. university or corporate firewalls blocking outbound database ports), set `USE_LOCAL_MOCK_DB=true` in `backend/.env`. GlobalCart activates an in-memory Prisma client that models all relations, UUID generation, transactions, aggregates, and groupings without any external database dependency. In production on Render/Vercel, the system connects directly to managed PostgreSQL (Neon / Render / Supabase) with TLS (`sslmode=require`).
 
 ---
 

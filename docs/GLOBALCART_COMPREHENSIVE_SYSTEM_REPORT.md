@@ -2,7 +2,7 @@
 
 **Production URL**: [https://global-cart-three.vercel.app](https://global-cart-three.vercel.app)  
 **API Backend**: [https://globalcart-api.onrender.com](https://globalcart-api.onrender.com)  
-**Database**: CockroachDB Cloud (Distributed Serverless SQL)  
+**Database**: Managed PostgreSQL (Neon Serverless Postgres / Supabase / Render Postgres)  
 **Repository**: [https://github.com/Reneshb24/GlobalCart](https://github.com/Reneshb24/GlobalCart)  
 
 ---
@@ -12,7 +12,7 @@
 2. [Production Credentials for Team Mates](#2-production-credentials-for-team-mates)
 3. [Full-Stack Architecture & Cloud Topology](#3-full-stack-architecture--cloud-topology)
 4. [Technology Stack](#4-technology-stack)
-5. [Database Architecture & Data Models (CockroachDB + Prisma)](#5-database-architecture--data-models)
+5. [Database Architecture & Data Models (PostgreSQL + Prisma)](#5-database-architecture--data-models)
 6. [Core Program Logic & System Engines](#6-core-program-logic--system-engines)
 7. [Comprehensive Features by Portal](#7-comprehensive-features-by-portal)
    - [Customer Storefront & Account Portal (`/`)](#customer-storefront--account-portal-)
@@ -43,7 +43,7 @@
 3. **Vendor Partner & Seller Hub (`/vendor`)**: A dedicated interface for verified merchants and new sellers featuring self-service business onboarding with nearest fulfillment warehouse selection, publish catalog listings with 4 camera angle image inputs (URLs or direct device file uploads), monitor warehouse inventory for their SKUs, delete out-of-stock listings, and manage order fulfillment lines assigned to their business.
 4. **Warehouse & Multi-Hub Fulfillment Operations**: Distributed inventory control across regional hubs (US East, EU Central, APAC South). Dynamic stock aggregation ($\text{Available} = \sum (\text{OnHand} - \text{Reserved})$), atomic checkout reservation, and carrier dispatch tracking.
 
-All four experiences share a unified backend, persistent CockroachDB storage, and strict role isolation.
+All four experiences share a unified backend, persistent PostgreSQL storage, and strict role isolation.
 
 ---
 
@@ -107,11 +107,11 @@ graph TD
     end
 
     subgraph Storage ["Database & Storage Engine"]
-        CockroachDB[("CockroachDB Cloud Serverless (Distributed SQL)")]
+        PostgresDB[("PostgreSQL (Neon Serverless / Render / Supabase)")]
         DiskUploads[("/uploads Static Asset Storage")]
     end
 
-    ExpressApp --> CockroachDB
+    ExpressApp --> PostgresDB
     UploadModule --> DiskUploads
 ```
 
@@ -141,9 +141,9 @@ graph TD
 - **Hosting**: Render PaaS (Managed containerized service)
 
 ### Database Layer
-- **Engine**: CockroachDB Cloud
-- **Architecture**: Distributed SQL, Multi-Region Active-Active Replication
-- **Consistency**: Serialisable ACID Transactions
+- **Engine**: PostgreSQL 16 (Neon Serverless Postgres / Supabase / Render Managed Postgres)
+- **Architecture**: Serverless / Managed Relational SQL with Connection Pooling
+- **Consistency**: ACID Transactions with Optimistic/Serializable Conflict Retries (`P2034`)
 
 ---
 
@@ -453,7 +453,7 @@ npm run dev
 
 | Variable Name | Required | Default / Format | Description |
 | :--- | :--- | :--- | :--- |
-| `DATABASE_URL` | Yes | `postgresql://user:pass@host:26257/defaultdb?sslmode=verify-full` | CockroachDB Cloud connection string |
+| `DATABASE_URL` | Yes | `postgresql://user:pass@pg-host:5432/globalcart?sslmode=require` | PostgreSQL connection string (Neon / Render / Supabase / local) |
 | `JWT_SECRET` | Yes | High-entropy string (64+ chars) | HMAC SHA-256 signing secret for session tokens |
 | `PORT` | No | `4000` | Express server port |
 | `NODE_ENV` | No | `production` / `development` | Runtime environment toggle |
@@ -659,7 +659,7 @@ Total Tests: 60 | Passed: 60 | Failed: 0 | Cancelled: 0 | Duration: 1.26s
 14. `README.md`: Restored full architectural documentation structure, test accounts, live links, and features.
 15. `manual_testing_guide.md`: Created detailed step-by-step test execution scripts for all portals.
 16. `backend/src/lib/local-mock-db.ts`: Implemented a high-fidelity in-memory relational Prisma database engine supporting nested includes, selects, upserts, multi-field grouping with `_sum`, aggregates, and interactive transactions for 100% offline local testing.
-17. `backend/src/lib/prisma.ts`: Integrated dynamic client resolution to enable local mock engine when `USE_LOCAL_MOCK_DB=true` while strictly preserving CockroachDB Cloud connection pool in production.
+17. `backend/src/lib/prisma.ts`: Integrated dynamic client resolution to enable local mock engine when `USE_LOCAL_MOCK_DB=true` while strictly preserving the PostgreSQL connection pool in production.
 18. `backend/tests/master_frontend_e2e.ts`: Authored comprehensive Puppeteer browser test suite automating end-to-end user journeys across Customer Storefront, Vendor Hub, and Admin Control Panel.
 19. `backend/src/modules/orders/order.service.ts`: Updated promotion tier enforcement to ensure universal coupons (`[TIER:ALL]`) are redeemable by all customer tiers including `STANDARD`.
 20. `frontend/src/vendor/VendorPortal.tsx`: Enhanced listing creation forms with semantic `name` attributes, numerical input handling, studio photo helper buttons, and a Shipment & Fulfillment Tracking stepper inside the vendor order detail modal.

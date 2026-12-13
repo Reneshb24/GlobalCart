@@ -34,13 +34,13 @@ CREATE TYPE "OfferStatus" AS ENUM ('DRAFT', 'ACTIVE', 'EXPIRED', 'DISABLED');
 -- CreateTable
 CREATE TABLE "User" (
     "id" UUID NOT NULL,
-    "email" STRING NOT NULL,
-    "passwordHash" STRING NOT NULL,
-    "firstName" STRING NOT NULL,
-    "lastName" STRING NOT NULL,
-    "phone" STRING,
+    "email" TEXT NOT NULL,
+    "passwordHash" TEXT NOT NULL,
+    "firstName" TEXT NOT NULL,
+    "lastName" TEXT NOT NULL,
+    "phone" TEXT,
     "role" "UserRole" NOT NULL DEFAULT 'CUSTOMER',
-    "isActive" BOOL NOT NULL DEFAULT true,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
     "emailVerifiedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -52,16 +52,16 @@ CREATE TABLE "User" (
 CREATE TABLE "UserAddress" (
     "id" UUID NOT NULL,
     "userId" UUID NOT NULL,
-    "label" STRING,
-    "recipient" STRING NOT NULL,
-    "phone" STRING,
-    "line1" STRING NOT NULL,
-    "line2" STRING,
-    "city" STRING NOT NULL,
-    "region" STRING NOT NULL,
-    "postalCode" STRING NOT NULL,
-    "countryCode" STRING NOT NULL,
-    "isDefault" BOOL NOT NULL DEFAULT false,
+    "label" TEXT,
+    "recipient" TEXT NOT NULL,
+    "phone" TEXT,
+    "line1" TEXT NOT NULL,
+    "line2" TEXT,
+    "city" TEXT NOT NULL,
+    "region" TEXT NOT NULL,
+    "postalCode" TEXT NOT NULL,
+    "countryCode" TEXT NOT NULL,
+    "isDefault" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -71,11 +71,11 @@ CREATE TABLE "UserAddress" (
 -- CreateTable
 CREATE TABLE "Category" (
     "id" UUID NOT NULL,
-    "name" STRING NOT NULL,
-    "slug" STRING NOT NULL,
-    "description" STRING,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
+    "description" TEXT,
     "parentId" UUID,
-    "isActive" BOOL NOT NULL DEFAULT true,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -85,10 +85,10 @@ CREATE TABLE "Category" (
 -- CreateTable
 CREATE TABLE "Vendor" (
     "id" UUID NOT NULL,
-    "name" STRING NOT NULL,
-    "email" STRING,
-    "phone" STRING,
-    "isActive" BOOL NOT NULL DEFAULT true,
+    "name" TEXT NOT NULL,
+    "email" TEXT,
+    "phone" TEXT,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -98,13 +98,13 @@ CREATE TABLE "Vendor" (
 -- CreateTable
 CREATE TABLE "Product" (
     "id" UUID NOT NULL,
-    "sku" STRING NOT NULL,
-    "name" STRING NOT NULL,
-    "slug" STRING NOT NULL,
-    "description" STRING NOT NULL,
-    "brand" STRING,
+    "sku" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "slug" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "brand" TEXT,
     "price" DECIMAL(12,2) NOT NULL,
-    "currency" STRING NOT NULL DEFAULT 'USD',
+    "currency" TEXT NOT NULL DEFAULT 'USD',
     "status" "ProductStatus" NOT NULL DEFAULT 'DRAFT',
     "categoryId" UUID NOT NULL,
     "vendorId" UUID,
@@ -118,9 +118,9 @@ CREATE TABLE "Product" (
 CREATE TABLE "ProductImage" (
     "id" UUID NOT NULL,
     "productId" UUID NOT NULL,
-    "url" STRING NOT NULL,
-    "altText" STRING,
-    "position" INT4 NOT NULL DEFAULT 0,
+    "url" TEXT NOT NULL,
+    "altText" TEXT,
+    "position" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ProductImage_pkey" PRIMARY KEY ("id")
@@ -129,12 +129,12 @@ CREATE TABLE "ProductImage" (
 -- CreateTable
 CREATE TABLE "Warehouse" (
     "id" UUID NOT NULL,
-    "code" STRING NOT NULL,
-    "name" STRING NOT NULL,
-    "countryCode" STRING NOT NULL,
-    "region" STRING,
-    "city" STRING NOT NULL,
-    "isActive" BOOL NOT NULL DEFAULT true,
+    "code" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "countryCode" TEXT NOT NULL,
+    "region" TEXT,
+    "city" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -146,9 +146,9 @@ CREATE TABLE "Inventory" (
     "id" UUID NOT NULL,
     "productId" UUID NOT NULL,
     "warehouseId" UUID NOT NULL,
-    "quantity" INT4 NOT NULL DEFAULT 0,
-    "reserved" INT4 NOT NULL DEFAULT 0,
-    "reorderLevel" INT4 NOT NULL DEFAULT 5,
+    "quantity" INTEGER NOT NULL DEFAULT 0,
+    "reserved" INTEGER NOT NULL DEFAULT 0,
+    "reorderLevel" INTEGER NOT NULL DEFAULT 5,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Inventory_pkey" PRIMARY KEY ("id")
@@ -169,7 +169,7 @@ CREATE TABLE "CartItem" (
     "id" UUID NOT NULL,
     "cartId" UUID NOT NULL,
     "productId" UUID NOT NULL,
-    "quantity" INT4 NOT NULL DEFAULT 1,
+    "quantity" INTEGER NOT NULL DEFAULT 1,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -199,22 +199,22 @@ CREATE TABLE "WishlistItem" (
 -- CreateTable
 CREATE TABLE "Order" (
     "id" UUID NOT NULL,
-    "orderNumber" STRING NOT NULL,
+    "orderNumber" TEXT NOT NULL,
     "userId" UUID NOT NULL,
     "status" "OrderStatus" NOT NULL DEFAULT 'PENDING',
-    "currency" STRING NOT NULL DEFAULT 'USD',
+    "currency" TEXT NOT NULL DEFAULT 'USD',
     "subtotal" DECIMAL(12,2) NOT NULL,
     "tax" DECIMAL(12,2) NOT NULL DEFAULT 0,
     "shippingCost" DECIMAL(12,2) NOT NULL DEFAULT 0,
     "discount" DECIMAL(12,2) NOT NULL DEFAULT 0,
     "total" DECIMAL(12,2) NOT NULL,
-    "shippingRecipient" STRING NOT NULL,
-    "shippingLine1" STRING NOT NULL,
-    "shippingLine2" STRING,
-    "shippingCity" STRING NOT NULL,
-    "shippingRegion" STRING NOT NULL,
-    "shippingPostalCode" STRING NOT NULL,
-    "shippingCountryCode" STRING NOT NULL,
+    "shippingRecipient" TEXT NOT NULL,
+    "shippingLine1" TEXT NOT NULL,
+    "shippingLine2" TEXT,
+    "shippingCity" TEXT NOT NULL,
+    "shippingRegion" TEXT NOT NULL,
+    "shippingPostalCode" TEXT NOT NULL,
+    "shippingCountryCode" TEXT NOT NULL,
     "placedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -226,10 +226,10 @@ CREATE TABLE "OrderItem" (
     "id" UUID NOT NULL,
     "orderId" UUID NOT NULL,
     "productId" UUID NOT NULL,
-    "productName" STRING NOT NULL,
-    "sku" STRING NOT NULL,
+    "productName" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
     "unitPrice" DECIMAL(12,2) NOT NULL,
-    "quantity" INT4 NOT NULL,
+    "quantity" INTEGER NOT NULL,
     "lineTotal" DECIMAL(12,2) NOT NULL,
 
     CONSTRAINT "OrderItem_pkey" PRIMARY KEY ("id")
@@ -242,9 +242,9 @@ CREATE TABLE "Payment" (
     "method" "PaymentMethod" NOT NULL,
     "status" "PaymentStatus" NOT NULL DEFAULT 'PENDING',
     "amount" DECIMAL(12,2) NOT NULL,
-    "currency" STRING NOT NULL DEFAULT 'USD',
-    "providerReference" STRING,
-    "simulated" BOOL NOT NULL DEFAULT true,
+    "currency" TEXT NOT NULL DEFAULT 'USD',
+    "providerReference" TEXT,
+    "simulated" BOOLEAN NOT NULL DEFAULT true,
     "paidAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -256,8 +256,8 @@ CREATE TABLE "Payment" (
 CREATE TABLE "Shipment" (
     "id" UUID NOT NULL,
     "orderId" UUID NOT NULL,
-    "trackingNumber" STRING,
-    "carrier" STRING,
+    "trackingNumber" TEXT,
+    "carrier" TEXT,
     "status" "ShipmentStatus" NOT NULL DEFAULT 'PREPARING',
     "shippedAt" TIMESTAMP(3),
     "estimatedDelivery" TIMESTAMP(3),
@@ -271,11 +271,11 @@ CREATE TABLE "Shipment" (
 -- CreateTable
 CREATE TABLE "ReturnRequest" (
     "id" UUID NOT NULL,
-    "returnNumber" STRING NOT NULL,
+    "returnNumber" TEXT NOT NULL,
     "orderId" UUID NOT NULL,
     "userId" UUID NOT NULL,
     "status" "ReturnStatus" NOT NULL DEFAULT 'REQUESTED',
-    "reason" STRING NOT NULL,
+    "reason" TEXT NOT NULL,
     "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "resolvedAt" TIMESTAMP(3),
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -288,8 +288,8 @@ CREATE TABLE "ReturnItem" (
     "id" UUID NOT NULL,
     "returnRequestId" UUID NOT NULL,
     "orderItemId" UUID NOT NULL,
-    "quantity" INT4 NOT NULL,
-    "reason" STRING,
+    "quantity" INTEGER NOT NULL,
+    "reason" TEXT,
 
     CONSTRAINT "ReturnItem_pkey" PRIMARY KEY ("id")
 );
@@ -300,8 +300,8 @@ CREATE TABLE "Refund" (
     "paymentId" UUID NOT NULL,
     "returnRequestId" UUID,
     "amount" DECIMAL(12,2) NOT NULL,
-    "reason" STRING NOT NULL,
-    "reference" STRING,
+    "reason" TEXT NOT NULL,
+    "reference" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Refund_pkey" PRIMARY KEY ("id")
@@ -312,9 +312,9 @@ CREATE TABLE "Review" (
     "id" UUID NOT NULL,
     "userId" UUID NOT NULL,
     "productId" UUID NOT NULL,
-    "rating" INT4 NOT NULL,
-    "title" STRING,
-    "comment" STRING,
+    "rating" INTEGER NOT NULL,
+    "title" TEXT,
+    "comment" TEXT,
     "status" "ModerationStatus" NOT NULL DEFAULT 'PENDING',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -325,12 +325,12 @@ CREATE TABLE "Review" (
 -- CreateTable
 CREATE TABLE "Offer" (
     "id" UUID NOT NULL,
-    "code" STRING NOT NULL,
-    "name" STRING NOT NULL,
-    "description" STRING,
+    "code" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "description" TEXT,
     "discountPercent" DECIMAL(5,2),
     "discountAmount" DECIMAL(12,2),
-    "currency" STRING NOT NULL DEFAULT 'USD',
+    "currency" TEXT NOT NULL DEFAULT 'USD',
     "startsAt" TIMESTAMP(3) NOT NULL,
     "endsAt" TIMESTAMP(3) NOT NULL,
     "status" "OfferStatus" NOT NULL DEFAULT 'DRAFT',
@@ -346,8 +346,8 @@ CREATE TABLE "Offer" (
 CREATE TABLE "LoyaltyAccount" (
     "id" UUID NOT NULL,
     "userId" UUID NOT NULL,
-    "pointsBalance" INT4 NOT NULL DEFAULT 0,
-    "tier" STRING NOT NULL DEFAULT 'STANDARD',
+    "pointsBalance" INTEGER NOT NULL DEFAULT 0,
+    "tier" TEXT NOT NULL DEFAULT 'STANDARD',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -360,8 +360,8 @@ CREATE TABLE "LoyaltyTransaction" (
     "userId" UUID NOT NULL,
     "accountId" UUID NOT NULL,
     "type" "LoyaltyTransactionType" NOT NULL,
-    "points" INT4 NOT NULL,
-    "description" STRING NOT NULL,
+    "points" INTEGER NOT NULL,
+    "description" TEXT NOT NULL,
     "orderId" UUID,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -580,3 +580,4 @@ ALTER TABLE "LoyaltyTransaction" ADD CONSTRAINT "LoyaltyTransaction_userId_fkey"
 
 -- AddForeignKey
 ALTER TABLE "LoyaltyTransaction" ADD CONSTRAINT "LoyaltyTransaction_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "LoyaltyAccount"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

@@ -27,7 +27,7 @@ async function runMasterE2E() {
   });
 
   // Warm up database connection pool before accepting browser traffic
-  console.log("[DATABASE] Initializing and warming up CockroachDB TLS connection pool...");
+  console.log("[DATABASE] Initializing and warming up PostgreSQL / Local DB pool...");
   const { prisma } = await import("../src/lib/prisma");
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
