@@ -5,6 +5,11 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { authenticateToken, type AuthenticatedRequest } from "../middleware/authenticate";
 import { requireAdmin } from "../middleware/requireAdmin";
+import {
+  calculateEarnedPoints,
+  computeLoyaltyTier,
+  reverseLoyaltyPointsForRefund
+} from "../utils/loyalty";
 
 const adminRouter = Router();
 
@@ -944,14 +949,17 @@ adminRouter.post("/shipments", async (req, res) => {
         };
       }
 
+      const trackingNumber = parsed.data.trackingNumber || `GC-TRK-${Date.now().toString().slice(-6)}-${randomUUID().slice(0, 4).toUpperCase()}`;
+      const estimatedDelivery = parsed.data.estimatedDelivery
+        ? new Date(parsed.data.estimatedDelivery)
+        : new Date(Date.now() + 86400000 * 3);
+
       const shipment = await tx.shipment.create({
         data: {
           orderId: order.id,
           carrier: parsed.data.carrier,
-          trackingNumber: parsed.data.trackingNumber || null,
-          estimatedDelivery: parsed.data.estimatedDelivery
-            ? new Date(parsed.data.estimatedDelivery)
-            : null,
+          trackingNumber,
+          estimatedDelivery,
           status: "PREPARING"
         }
       });
@@ -972,6 +980,51 @@ adminRouter.post("/shipments", async (req, res) => {
     }
 
     res.status(201).json({ shipment: result.shipment });
+  } catch (error) {
+    handleWriteError(res, error);
+  }
+});
+
+const shipmentDetailsUpdateSchema = z.object({
+  carrier: z.string().trim().min(2).max(100).optional(),
+  trackingNumber: z.string().trim().min(3).max(150).optional(),
+  estimatedDelivery: z.string().datetime().nullable().optional()
+}).strict();
+
+adminRouter.patch("/shipments/:shipmentId", async (req, res) => {
+  const rawId = req.params.shipmentId;
+  const shipmentId = Array.isArray(rawId) ? rawId[0] : rawId;
+
+  if (!uuidSchema.safeParse(shipmentId).success) {
+    res.status(400).json({ error: "Invalid shipment ID" });
+    return;
+  }
+
+  const parsed = shipmentDetailsUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    validationError(res, parsed.error);
+    return;
+  }
+
+  try {
+    const existing = await prisma.shipment.findUnique({ where: { id: shipmentId } });
+    if (!existing) {
+      res.status(404).json({ error: "Shipment not found" });
+      return;
+    }
+
+    const shipment = await prisma.shipment.update({
+      where: { id: shipmentId },
+      data: {
+        ...(parsed.data.carrier !== undefined ? { carrier: parsed.data.carrier } : {}),
+        ...(parsed.data.trackingNumber !== undefined ? { trackingNumber: parsed.data.trackingNumber } : {}),
+        ...(parsed.data.estimatedDelivery !== undefined
+          ? { estimatedDelivery: parsed.data.estimatedDelivery ? new Date(parsed.data.estimatedDelivery) : null }
+          : {})
+      }
+    });
+
+    res.json({ shipment });
   } catch (error) {
     handleWriteError(res, error);
   }
@@ -1052,7 +1105,7 @@ adminRouter.patch("/shipments/:shipmentId/status", async (req, res) => {
         });
 
         if (deliveredOrder?.status === "DELIVERED") {
-          const points = Math.floor(Number(deliveredOrder.total));
+          const points = calculateEarnedPoints(Number(deliveredOrder.total));
 
           if (points > 0) {
             const account = await tx.loyaltyAccount.upsert({
@@ -1069,6 +1122,7 @@ adminRouter.patch("/shipments/:shipmentId/status", async (req, res) => {
             });
 
             if (!existingEarn) {
+              const newBalance = account.pointsBalance + points;
               await tx.loyaltyTransaction.create({
                 data: {
                   userId: deliveredOrder.userId,
@@ -1082,7 +1136,10 @@ adminRouter.patch("/shipments/:shipmentId/status", async (req, res) => {
 
               await tx.loyaltyAccount.update({
                 where: { id: account.id },
-                data: { pointsBalance: { increment: points } }
+                data: {
+                  pointsBalance: { increment: points },
+                  tier: computeLoyaltyTier(newBalance)
+                }
               });
             }
           }
@@ -1306,20 +1363,58 @@ adminRouter.post("/returns/:returnId/refund", async (req, res) => {
       });
 
       const newRefundedTotal = alreadyRefunded + refundAmount;
+      const isFullRefund = newRefundedTotal >= Number(payment.amount) - 0.0001;
+
       await tx.payment.update({
         where: { id: payment.id },
         data: {
-          status: newRefundedTotal >= Number(payment.amount) - 0.0001
+          status: isFullRefund
             ? "REFUNDED"
             : "PARTIALLY_REFUNDED"
         }
+      });
+
+      if (isFullRefund && returnRequest.order.status === "DELIVERED") {
+        await tx.order.update({
+          where: { id: returnRequest.orderId },
+          data: { status: "RETURNED" }
+        });
+      }
+
+      // Restore returned units back to active warehouse inventory
+      for (const item of returnRequest.items) {
+        const inventory = await tx.inventory.findFirst({
+          where: {
+            productId: item.orderItem.productId,
+            warehouse: { isActive: true }
+          },
+          orderBy: { id: "asc" }
+        });
+
+        if (inventory) {
+          await tx.inventory.update({
+            where: { id: inventory.id },
+            data: { quantity: { increment: item.quantity } }
+          });
+        }
+      }
+
+      // Subtract SuperCoins earned from the refunded order
+      const loyaltyAdjustment = await reverseLoyaltyPointsForRefund(tx, {
+        userId: returnRequest.order.userId,
+        orderId: returnRequest.orderId,
+        orderNumber: returnRequest.order.orderNumber,
+        returnNumber: returnRequest.returnNumber,
+        refundAmount,
+        orderTotal: Number(returnRequest.order.total),
+        isFullRefund
       });
 
       const updatedReturn = await tx.returnRequest.findUniqueOrThrow({
         where: { id: returnRequest.id }
       });
 
-      return { refund, returnRequest: updatedReturn, simulated: true };
+      return { refund, returnRequest: updatedReturn, loyaltyAdjustment, simulated: true };
     });
 
     if ("error" in result) {

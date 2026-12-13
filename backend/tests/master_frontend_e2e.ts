@@ -579,6 +579,127 @@ async function runMasterE2E() {
     console.log("  SUCCESS: Navigated seamlessly back to Storefront homepage (/)");
 
     // -------------------------------------------------------------------------
+    // STEP 9: END-TO-END TRACKING PROGRESSION, RETURN & REFUND SUPERCOINS SUBTRACTION
+    // -------------------------------------------------------------------------
+    logStep("9. Tracking Progression, Return & Refund SuperCoins Subtraction");
+
+    const apiBase = "http://localhost:4000/api";
+    const apiJson = async (url: string, options: any = {}) => {
+      const res = await fetch(`${apiBase}${url}`, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`API ${options.method || "GET"} ${url} failed (${res.status}): ${JSON.stringify(data)}`);
+      return data;
+    };
+
+    const custLogin = await apiJson("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: "shopper.demo@example.com", password: "CustomerPass123!" })
+    });
+    const custHeaders = { Authorization: `Bearer ${custLogin.token}` };
+
+    const adminLogin = await apiJson("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: "globalcart.admin.dev@example.com", password: "Admin123!" })
+    });
+    const adminHeaders = { Authorization: `Bearer ${adminLogin.token}` };
+
+    const loyaltyBefore = await apiJson("/loyalty", { headers: custHeaders });
+    const balanceBefore = loyaltyBefore.account.pointsBalance;
+
+    const catalog = await apiJson("/products?limit=1");
+    const targetProduct = (catalog.items || catalog.products)[0];
+    await apiJson("/cart/items", {
+      method: "POST",
+      headers: custHeaders,
+      body: JSON.stringify({ productId: targetProduct.id, quantity: 1 })
+    });
+
+    const cardCheckout = await apiJson("/checkout", {
+      method: "POST",
+      headers: custHeaders,
+      body: JSON.stringify({
+        paymentMethod: "SIMULATED_CARD",
+        shippingAddress: {
+          recipient: "Alexander Mercer",
+          line1: "742 Evergreen Terrace",
+          city: "Springfield",
+          region: "OR",
+          postalCode: "97477",
+          countryCode: "US"
+        }
+      })
+    });
+    const earnedPts = cardCheckout.loyalty.pointsEarned;
+    console.log(`  Card Checkout placed Order #${cardCheckout.order.orderNumber}, earned +${earnedPts} SuperCoins`);
+
+    const loyaltyAfterOrder = await apiJson("/loyalty", { headers: custHeaders });
+    if (loyaltyAfterOrder.account.pointsBalance !== balanceBefore + earnedPts) {
+      throw new Error(`Expected loyalty balance ${balanceBefore + earnedPts}, got ${loyaltyAfterOrder.account.pointsBalance}`);
+    }
+
+    // Advance shipment through all 5 tracking stages
+    const custShipmentsInit = await apiJson(`/orders/${cardCheckout.order.id}/shipments`, { headers: custHeaders });
+    const shipmentId = custShipmentsInit.shipments[0].id;
+    for (const stage of ["DISPATCHED", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"]) {
+      await apiJson(`/admin/shipments/${shipmentId}/status`, {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ status: stage })
+      });
+    }
+    const custShipmentsDone = await apiJson(`/orders/${cardCheckout.order.id}/shipments`, { headers: custHeaders });
+    if (custShipmentsDone.shipments[0].status !== "DELIVERED") {
+      throw new Error(`Expected shipment DELIVERED, got ${custShipmentsDone.shipments[0].status}`);
+    }
+    console.log("  SUCCESS: Shipment progressed through all 5 tracking stages to DELIVERED");
+
+    // Customer requests return -> Admin approves, receives, and issues refund
+    const custOrderDetail = await apiJson(`/orders/${cardCheckout.order.id}`, { headers: custHeaders });
+    const orderItemId = custOrderDetail.order.items[0].id;
+    const retCreate = await apiJson("/returns", {
+      method: "POST",
+      headers: custHeaders,
+      body: JSON.stringify({
+        orderId: cardCheckout.order.id,
+        reason: "Testing SuperCoins reversal on full refund",
+        items: [{ orderItemId, quantity: 1 }]
+      })
+    });
+    const returnId = retCreate.returnRequest.id;
+
+    await apiJson(`/admin/returns/${returnId}/status`, {
+      method: "PATCH",
+      headers: adminHeaders,
+      body: JSON.stringify({ status: "APPROVED" })
+    });
+    await apiJson(`/admin/returns/${returnId}/status`, {
+      method: "PATCH",
+      headers: adminHeaders,
+      body: JSON.stringify({ status: "RECEIVED" })
+    });
+    const refundRes = await apiJson(`/admin/returns/${returnId}/refund`, {
+      method: "POST",
+      headers: adminHeaders
+    });
+
+    if (refundRes.loyaltyAdjustment?.pointsSubtracted !== earnedPts) {
+      throw new Error(`Expected ${earnedPts} SuperCoins subtracted on refund, got ${refundRes.loyaltyAdjustment?.pointsSubtracted}`);
+    }
+
+    const loyaltyAfterRefund = await apiJson("/loyalty", { headers: custHeaders });
+    if (loyaltyAfterRefund.account.pointsBalance !== balanceBefore) {
+      throw new Error(`Expected loyalty balance restored to ${balanceBefore} after refund, got ${loyaltyAfterRefund.account.pointsBalance}`);
+    }
+    const hasAdjustTx = loyaltyAfterRefund.transactions.some((t: any) => t.type === "ADJUSTED" && t.points === -earnedPts);
+    if (!hasAdjustTx) {
+      throw new Error("Expected ADJUSTED negative loyalty transaction after refund");
+    }
+    console.log(`  SUCCESS: Refund processed & -${earnedPts} SuperCoins subtracted! Balance restored to ${balanceBefore}`);
+
+    // -------------------------------------------------------------------------
     // SUMMARY
     // -------------------------------------------------------------------------
     logStep("END-TO-END AUTOMATED BROWSER TEST SUITE PASSED!");

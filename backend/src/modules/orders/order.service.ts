@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
+import { calculateEarnedPoints, computeLoyaltyTier } from "../../utils/loyalty";
 import type { CheckoutInput } from "./checkout.schemas";
 
 export class OrderError extends Error {
@@ -337,10 +338,10 @@ export async function checkout(userId: string, input: CheckoutInput) {
       }
 
       // Award Loyalty Points for order placed (5 points per $1 spent, minimum 10 points)
-      const pointsEarned = Math.max(10, Math.floor(Number(total) * 5));
+      const pointsEarned = calculateEarnedPoints(Number(total));
       if (pointsEarned > 0 && loyaltyAccount) {
         const netPoints = (loyaltyAccount.pointsBalance - loyaltyPointsRedeemed) + pointsEarned;
-        const newTier = netPoints >= 5000 ? "PLATINUM" : netPoints >= 2000 ? "GOLD" : netPoints >= 500 ? "SILVER" : "STANDARD";
+        const newTier = computeLoyaltyTier(netPoints);
 
         await tx.loyaltyAccount.update({
           where: { id: loyaltyAccount.id },
@@ -496,6 +497,58 @@ export async function cancelOrder(userId: string, orderId: string) {
         });
       }
 
+      // Cancel any preparing shipment for this cancelled order
+      await tx.shipment.updateMany({
+        where: { orderId, status: "PREPARING" },
+        data: { status: "FAILED" }
+      });
+
+      // Reverse earned SuperCoins and restore redeemed SuperCoins for the cancelled order
+      const loyaltyAccount = await tx.loyaltyAccount.findUnique({
+        where: { userId }
+      });
+
+      if (loyaltyAccount) {
+        const orderTxs = await tx.loyaltyTransaction.findMany({
+          where: { userId, orderId }
+        });
+
+        const earnedPoints = orderTxs
+          .filter((t) => t.type === "EARNED" && t.points > 0)
+          .reduce((sum, t) => sum + t.points, 0);
+
+        const redeemedPoints = orderTxs
+          .filter((t) => t.type === "REDEEMED" && t.points < 0)
+          .reduce((sum, t) => sum + Math.abs(t.points), 0);
+
+        const netAdjustment = redeemedPoints - earnedPoints;
+        if (netAdjustment !== 0) {
+          const newBalance = Math.max(0, loyaltyAccount.pointsBalance + netAdjustment);
+          const actualDelta = newBalance - loyaltyAccount.pointsBalance;
+
+          await tx.loyaltyAccount.update({
+            where: { id: loyaltyAccount.id },
+            data: {
+              pointsBalance: newBalance,
+              tier: computeLoyaltyTier(newBalance)
+            }
+          });
+
+          if (actualDelta !== 0) {
+            await tx.loyaltyTransaction.create({
+              data: {
+                userId,
+                accountId: loyaltyAccount.id,
+                type: "ADJUSTED",
+                points: actualDelta,
+                description: `SuperCoins adjusted (${actualDelta > 0 ? `+${actualDelta}` : actualDelta}) on cancelled Order #${order.orderNumber}`,
+                orderId
+              }
+            });
+          }
+        }
+      }
+
       return {
         message: "Order cancelled",
         orderId,
@@ -562,6 +615,18 @@ export async function listOrders(userId: string) {
           amount: true,
           currency: true,
           simulated: true
+        }
+      },
+      shipments: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          carrier: true,
+          trackingNumber: true,
+          status: true,
+          shippedAt: true,
+          estimatedDelivery: true,
+          deliveredAt: true
         }
       }
     }

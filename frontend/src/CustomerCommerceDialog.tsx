@@ -110,6 +110,7 @@ type Order = {
     currency: string;
     simulated: boolean;
   }[];
+  shipments?: Shipment[];
 };
 
 type Shipment = {
@@ -378,15 +379,7 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
     return () => { active = false; };
   }, [mode]);
 
-  async function toggleTracking(orderId: string) {
-    if (expandedTracking[orderId]) {
-      setExpandedTracking((prev) => {
-        const copy = { ...prev };
-        delete copy[orderId];
-        return copy;
-      });
-      return;
-    }
+  async function fetchTracking(orderId: string) {
     setLoadingTracking((prev) => ({ ...prev, [orderId]: true }));
     try {
       const res = await api.get<{ shipments: Shipment[] }>(`/orders/${orderId}/shipments`);
@@ -398,8 +391,20 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
     }
   }
 
+  async function toggleTracking(orderId: string) {
+    if (expandedTracking[orderId]) {
+      setExpandedTracking((prev) => {
+        const copy = { ...prev };
+        delete copy[orderId];
+        return copy;
+      });
+      return;
+    }
+    await fetchTracking(orderId);
+  }
+
   async function handleCancelOrder(orderId: string) {
-    const confirmed = window.confirm("Are you sure you want to cancel this order? Any reserved inventory will be restored.");
+    const confirmed = window.confirm("Are you sure you want to cancel this order? Any reserved inventory and SuperCoins will be reconciled.");
     if (!confirmed) return;
     setCancelBusy(orderId);
     setError("");
@@ -407,7 +412,14 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
     try {
       await api.post(`/orders/${orderId}/cancel`);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: "CANCELLED" } : o)));
-      setSuccessNotice("Order cancelled successfully.");
+      setSuccessNotice("Order cancelled and SuperCoins reconciled.");
+      try {
+        const loyRes = await api.get("/loyalty");
+        setLoyaltyAccount(loyRes.data.account);
+        setLoyaltyTransactions(loyRes.data.transactions || []);
+      } catch {
+        // non-blocking
+      }
     } catch (err) {
       setError(getApiErrorMessage(err, "Unable to cancel this order."));
     } finally {
@@ -822,18 +834,33 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
                         {/* Shipment Tracking Panel */}
                         {shipments !== undefined && (
                           <div className="tracking-box" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "16px", marginTop: "14px" }}>
-                            <div className="tracking-box-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                            <div className="tracking-box-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", gap: "8px", flexWrap: "wrap" }}>
                               <span style={{ fontWeight: 700, fontSize: "13px", color: "#1e293b", display: "flex", alignItems: "center", gap: "6px" }}>
                                 <Truck size={16} /> Live Delivery Progression
                               </span>
-                              {shipments[0] && (
-                                <span className={`tracking-status-badge badge-${shipments[0].status.toLowerCase()}`}>
-                                  {shipments[0].status.replaceAll("_", " ")}
-                                </span>
-                              )}
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                {shipments[0] && (
+                                  <span className={`tracking-status-badge badge-${shipments[0].status.toLowerCase()}`}>
+                                    {shipments[0].status.replaceAll("_", " ")}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  className="order-action-btn"
+                                  style={{ padding: "3px 8px", fontSize: "11px" }}
+                                  onClick={() => void fetchTracking(order.id)}
+                                  disabled={isTrackingLoading}
+                                >
+                                  {isTrackingLoading ? "Refreshing…" : "Refresh"}
+                                </button>
+                              </div>
                             </div>
 
-                            {shipments.length === 0 ? (
+                            {order.status === "CANCELLED" ? (
+                              <div style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", padding: "12px", borderRadius: "8px", fontSize: "12px", fontWeight: 600 }}>
+                                Order Cancelled — Shipment will not be dispatched and any SuperCoins adjustments have been recorded.
+                              </div>
+                            ) : shipments.length === 0 ? (
                               <div>
                                 <div style={{ display: "flex", justifyContent: "space-between", position: "relative", margin: "16px 0 10px" }}>
                                   {[
@@ -865,6 +892,7 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
                               </div>
                             ) : (
                               shipments.map((s) => {
+                                const isException = s.status === "FAILED" || s.status === "RETURNED";
                                 const deliverySteps = [
                                   { key: "ORDER_PLACED", label: "Confirmed" },
                                   { key: "PREPARING", label: "Preparing" },
@@ -881,37 +909,49 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
                                   DELIVERED: 5
                                 };
                                 const activeStageIdx = orderStatusMap[s.status] ?? 1;
+                                const progressPercent = Math.round((activeStageIdx / (deliverySteps.length - 1)) * 100);
 
                                 return (
                                   <div key={s.id} style={{ marginTop: "8px" }}>
-                                    {/* Visual Stepper */}
-                                    <div style={{ display: "flex", justifyContent: "space-between", margin: "16px 0 12px" }}>
-                                      {deliverySteps.map((step, idx) => {
-                                        const isDone = activeStageIdx >= idx;
-                                        const isCurrent = activeStageIdx === idx;
-                                        return (
-                                          <div key={step.key} style={{ flex: 1, textAlign: "center" }}>
-                                            <div style={{
-                                              width: "26px", height: "26px", borderRadius: "50%", margin: "0 auto",
-                                              background: isDone ? (isCurrent && s.status !== "DELIVERED" ? "#2563eb" : "#10b981") : "#e2e8f0",
-                                              color: isDone ? "#ffffff" : "#64748b",
-                                              display: "flex", alignItems: "center", justifyContent: "center",
-                                              fontSize: "11px", fontWeight: 700,
-                                              boxShadow: isCurrent ? "0 0 0 3px rgba(37, 99, 235, 0.2)" : "none"
-                                            }}>
-                                              {isDone && !isCurrent ? "✓" : idx + 1}
-                                            </div>
-                                            <div style={{
-                                              fontSize: "10px", marginTop: "4px",
-                                              color: isCurrent ? "#1e293b" : isDone ? "#047857" : "#94a3b8",
-                                              fontWeight: isCurrent ? 700 : isDone ? 600 : 400
-                                            }}>
-                                              {step.label}
-                                            </div>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
+                                    {isException ? (
+                                      <div style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", padding: "12px", borderRadius: "8px", fontSize: "12px", fontWeight: 600, marginBottom: "12px" }}>
+                                        Shipment Status: {s.status.replaceAll("_", " ")} — {s.status === "RETURNED" ? "Package returned to fulfillment center." : "Delivery attempt failed or shipment cancelled."}
+                                      </div>
+                                    ) : (
+                                      /* Visual Stepper with Progress Track */
+                                      <div style={{ position: "relative", margin: "16px 0 12px" }}>
+                                        <div style={{ position: "absolute", top: "12px", left: "8%", right: "8%", height: "3px", background: "#e2e8f0", zIndex: 0 }}>
+                                          <div style={{ width: `${progressPercent}%`, height: "100%", background: "#10b981", transition: "width 0.3s ease" }} />
+                                        </div>
+                                        <div style={{ display: "flex", justifyContent: "space-between", position: "relative", zIndex: 1 }}>
+                                          {deliverySteps.map((step, idx) => {
+                                            const isDone = activeStageIdx >= idx;
+                                            const isCurrent = activeStageIdx === idx;
+                                            return (
+                                              <div key={step.key} style={{ flex: 1, textAlign: "center" }}>
+                                                <div style={{
+                                                  width: "26px", height: "26px", borderRadius: "50%", margin: "0 auto",
+                                                  background: isDone ? (isCurrent && s.status !== "DELIVERED" ? "#2563eb" : "#10b981") : "#e2e8f0",
+                                                  color: isDone ? "#ffffff" : "#64748b",
+                                                  display: "flex", alignItems: "center", justifyContent: "center",
+                                                  fontSize: "11px", fontWeight: 700,
+                                                  boxShadow: isCurrent ? "0 0 0 3px rgba(37, 99, 235, 0.2)" : "none"
+                                                }}>
+                                                  {isDone && !isCurrent ? "✓" : idx + 1}
+                                                </div>
+                                                <div style={{
+                                                  fontSize: "10px", marginTop: "4px",
+                                                  color: isCurrent ? "#1e293b" : isDone ? "#047857" : "#94a3b8",
+                                                  fontWeight: isCurrent ? 700 : isDone ? 600 : 400
+                                                }}>
+                                                  {step.label}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
 
                                     {/* Carrier & Tracking Meta Cards */}
                                     <div style={{ background: "#ffffff", padding: "12px", borderRadius: "8px", border: "1px solid #e2e8f0", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "10px", fontSize: "12px" }}>
@@ -933,7 +973,7 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
                                           <span style={{ color: "#64748b" }}>Delivered:</span> <strong style={{ color: "#166534" }}>{new Date(s.deliveredAt).toLocaleString()}</strong>
                                         </div>
                                       )}
-                                      {s.estimatedDelivery && !s.deliveredAt && (
+                                      {s.estimatedDelivery && !s.deliveredAt && !isException && (
                                         <div>
                                           <span style={{ color: "#64748b" }}>Est. Delivery:</span> {new Date(s.estimatedDelivery).toLocaleDateString()}
                                         </div>
@@ -1177,7 +1217,7 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
                         >
                           <div>
                             <strong style={{ fontSize: "13px", color: "#1e293b", display: "block" }}>
-                              {tx.reason || (tx.type === "EARNED" ? "Order Purchase Reward" : "Checkout Points Redemption")}
+                              {(tx as any).description || tx.reason || (tx.type === "EARNED" ? "Order Purchase Reward" : tx.type === "ADJUSTED" ? "Refund / Order SuperCoins Adjustment" : "Checkout Points Redemption")}
                             </strong>
                             <span style={{ fontSize: "11px", color: "#64748b" }}>
                               {new Date(tx.createdAt).toLocaleDateString(undefined, {
@@ -1195,11 +1235,11 @@ export default function CustomerCommerceDialog({ mode, onClose, onCompleted }: P
                               fontWeight: 700,
                               padding: "4px 10px",
                               borderRadius: "20px",
-                              background: tx.type === "EARNED" ? "#dcfce7" : "#fee2e2",
-                              color: tx.type === "EARNED" ? "#15803d" : "#b91c1c"
+                              background: tx.points >= 0 ? "#dcfce7" : "#fee2e2",
+                              color: tx.points >= 0 ? "#15803d" : "#b91c1c"
                             }}
                           >
-                            {tx.type === "EARNED" ? `+${tx.points} pts` : `-${tx.points} pts`}
+                            {tx.points >= 0 ? `+${tx.points} pts` : `${tx.points} pts`}
                           </span>
                         </div>
                       ))}

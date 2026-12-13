@@ -24,6 +24,7 @@ export interface LocalDbState {
   loyaltyTransactions: any[];
   addresses: any[];
   returnRequests: any[];
+  returnItems: any[];
   reviews: any[];
   refunds: any[];
 }
@@ -51,6 +52,7 @@ export function createLocalMockDb(): any {
     loyaltyTransactions: [],
     addresses: [],
     returnRequests: [],
+    returnItems: [],
     reviews: [],
     refunds: []
   };
@@ -343,11 +345,20 @@ export function createLocalMockDb(): any {
         const wh = state.warehouses.find(w => w.id === item.warehouseId);
         if (!wh) return false;
         if (!matchWhere(wh, v, "warehouse")) return false;
+      } else if (k === "returnRequest" && modelName === "returnItem" && typeof v === "object") {
+        const rr = state.returnRequests.find(r => r.id === item.returnRequestId);
+        if (!rr) return false;
+        if (!matchWhere(rr, v, "returnRequest")) return false;
+      } else if (k === "product" && (modelName === "inventory" || modelName === "orderItem") && typeof v === "object") {
+        const prod = state.products.find(p => p.id === item.productId);
+        if (!prod) return false;
+        if (!matchWhere(prod, v, "product")) return false;
       } else if (v !== null && typeof v === "object" && !(v instanceof Date) && !(v instanceof Prisma.Decimal)) {
         const itemVal = item[k];
         if ("equals" in v && itemVal !== (v as any).equals) return false;
         if ("contains" in v && (!itemVal || !String(itemVal).toLowerCase().includes(String((v as any).contains).toLowerCase()))) return false;
         if ("in" in v && Array.isArray((v as any).in) && !(v as any).in.includes(itemVal)) return false;
+        if ("notIn" in v && Array.isArray((v as any).notIn) && (v as any).notIn.includes(itemVal)) return false;
         if ("not" in v && itemVal === (v as any).not) return false;
         if ("gt" in v && !(itemVal > (v as any).gt)) return false;
         if ("gte" in v && !(itemVal >= (v as any).gte)) return false;
@@ -442,6 +453,23 @@ export function createLocalMockDb(): any {
     } else if (modelName === "inventory") {
       res.product = state.products.find(p => p.id === item.productId) || null;
       res.warehouse = state.warehouses.find(w => w.id === item.warehouseId) || null;
+    } else if (modelName === "returnRequest") {
+      res.user = state.users.find(u => u.id === item.userId) || null;
+      const ord = state.orders.find(o => o.id === item.orderId);
+      res.order = ord ? expandItem(ord, "order") : null;
+      res.items = state.returnItems.filter(ri => ri.returnRequestId === item.id).map(ri => ({
+        ...ri,
+        orderItem: state.orderItems.find(oi => oi.id === ri.orderItemId) || null
+      }));
+      res.refunds = state.refunds.filter(rf => rf.returnRequestId === item.id);
+    } else if (modelName === "returnItem") {
+      res.orderItem = state.orderItems.find(oi => oi.id === item.orderItemId) || null;
+      res.returnRequest = state.returnRequests.find(r => r.id === item.returnRequestId) || null;
+    } else if (modelName === "refund") {
+      res.payment = state.payments.find(p => p.id === item.paymentId) || null;
+      res.returnRequest = state.returnRequests.find(r => r.id === item.returnRequestId) || null;
+    } else if (modelName === "shipment") {
+      res.order = state.orders.find(o => o.id === item.orderId) || null;
     }
 
     return res;
@@ -482,6 +510,11 @@ export function createLocalMockDb(): any {
         }
         if (!item) return null;
         return expandItem(item, modelName, args?.include || args?.select);
+      },
+      findUniqueOrThrow: async (args: any) => {
+        const res = await repo.findUnique(args);
+        if (!res) throw new Error(`${modelName} record not found`);
+        return res;
       },
       create: async (args: any) => {
         const id = args.data.id || crypto.randomUUID();
@@ -552,6 +585,23 @@ export function createLocalMockDb(): any {
             createdAt: new Date(),
             updatedAt: new Date()
           });
+        }
+
+        if (modelName === "refund" && cleanData.amount !== undefined && !(cleanData.amount instanceof Prisma.Decimal)) {
+          newItem.amount = new Prisma.Decimal(cleanData.amount);
+        }
+
+        if (modelName === "returnRequest") {
+          newItem.requestedAt = cleanData.requestedAt || new Date();
+          if (items?.create && Array.isArray(items.create)) {
+            items.create.forEach((it: any) => {
+              state.returnItems.push({
+                ...it,
+                id: crypto.randomUUID(),
+                returnRequestId: id
+              });
+            });
+          }
         }
 
         // Auto create loyalty account when customer registers
@@ -716,6 +766,7 @@ export function createLocalMockDb(): any {
     address: createRepo("addresses", "address"),
     refund: createRepo("refunds", "refund"),
     returnRequest: createRepo("returnRequests", "returnRequest"),
+    returnItem: createRepo("returnItems", "returnItem"),
     review: createRepo("reviews", "review"),
     $connect: async () => {},
     $disconnect: async () => {},

@@ -662,7 +662,10 @@ Total Tests: 60 | Passed: 60 | Failed: 0 | Cancelled: 0 | Duration: 1.26s
 17. `backend/src/lib/prisma.ts`: Integrated dynamic client resolution to enable local mock engine when `USE_LOCAL_MOCK_DB=true` while strictly preserving CockroachDB Cloud connection pool in production.
 18. `backend/tests/master_frontend_e2e.ts`: Authored comprehensive Puppeteer browser test suite automating end-to-end user journeys across Customer Storefront, Vendor Hub, and Admin Control Panel.
 19. `backend/src/modules/orders/order.service.ts`: Updated promotion tier enforcement to ensure universal coupons (`[TIER:ALL]`) are redeemable by all customer tiers including `STANDARD`.
-20. `frontend/src/vendor/VendorPortal.tsx`: Enhanced listing creation forms with semantic `name` attributes, numerical input handling, and studio photo helper buttons.
+20. `frontend/src/vendor/VendorPortal.tsx`: Enhanced listing creation forms with semantic `name` attributes, numerical input handling, studio photo helper buttons, and a Shipment & Fulfillment Tracking stepper inside the vendor order detail modal.
+21. `backend/src/utils/loyalty.ts`: Added shared `computeLoyaltyTier`, `calculateEarnedPoints`, `calculateRefundPointsToReverse`, and `reverseLoyaltyPointsForRefund` helpers to subtract earned SuperCoins proportionally (or in full) on refunds, clamp balances at 0, and recalculate customer loyalty tiers.
+22. `backend/src/modules/admin.routes.ts`: Integrated `reverseLoyaltyPointsForRefund` and inventory restoration into `POST /api/admin/returns/:returnId/refund`, added `PATCH /api/admin/shipments/:shipmentId` for carrier/tracking edits, and auto-generated tracking numbers on shipment creation.
+23. `frontend/src/CustomerCommerceDialog.tsx`: Upgraded the Live Delivery Progression stepper with a progress track bar, refresh button, exception banners (`CANCELLED`, `FAILED`, `RETURNED`), and fixed `LoyaltyTransaction` description and negative points display.
 
 ---
 

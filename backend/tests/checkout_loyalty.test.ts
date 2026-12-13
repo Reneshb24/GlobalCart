@@ -1,5 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {
+  calculateRefundPointsToReverse,
+  computeLoyaltyTier,
+  reverseLoyaltyPointsForRefund
+} from "../src/utils/loyalty";
 
 // Business logic functions mirror order.service.ts
 function calculateLoyaltyRedemption(params: {
@@ -144,4 +149,79 @@ test("coupon rejects expired offer", () => {
 
   assert.equal(res.valid, false);
   assert.match(res.reason as string, /Offer expired/);
+});
+
+test("refund SuperCoins calculation reverses full earned points on full refund", () => {
+  const points = calculateRefundPointsToReverse({
+    totalEarned: 500,
+    alreadyReversed: 0,
+    refundAmount: 100,
+    orderTotal: 100,
+    isFullRefund: true
+  });
+  assert.equal(points, 500);
+});
+
+test("refund SuperCoins calculation reverses proportional points on partial refund", () => {
+  const points = calculateRefundPointsToReverse({
+    totalEarned: 500,
+    alreadyReversed: 0,
+    refundAmount: 40,
+    orderTotal: 100,
+    isFullRefund: false
+  });
+  assert.equal(points, 200);
+});
+
+test("refund SuperCoins calculation never exceeds remaining earned points", () => {
+  const points = calculateRefundPointsToReverse({
+    totalEarned: 500,
+    alreadyReversed: 350,
+    refundAmount: 50,
+    orderTotal: 100,
+    isFullRefund: false
+  });
+  assert.equal(points, 150);
+});
+
+test("reverseLoyaltyPointsForRefund subtracts SuperCoins, clamps at 0, and downgrades tier", async () => {
+  let updatedData: any = null;
+  let createdTx: any = null;
+  const mockTx = {
+    loyaltyAccount: {
+      findUnique: async () => ({ id: "loy_1", userId: "usr_1", pointsBalance: 600, tier: "SILVER" }),
+      update: async ({ data }: any) => {
+        updatedData = data;
+        return data;
+      }
+    },
+    loyaltyTransaction: {
+      findMany: async () => [
+        { type: "EARNED", points: 250 }
+      ],
+      create: async ({ data }: any) => {
+        createdTx = data;
+        return data;
+      }
+    }
+  };
+
+  const res = await reverseLoyaltyPointsForRefund(mockTx, {
+    userId: "usr_1",
+    orderId: "ord_1",
+    orderNumber: "GC-1001",
+    returnNumber: "RET-1001",
+    refundAmount: 50,
+    orderTotal: 50,
+    isFullRefund: true
+  });
+
+  assert.equal(res.pointsSubtracted, 250);
+  assert.equal(res.newBalance, 350);
+  assert.equal(res.newTier, "STANDARD");
+  assert.equal(computeLoyaltyTier(350), "STANDARD");
+  assert.equal(updatedData.pointsBalance, 350);
+  assert.equal(updatedData.tier, "STANDARD");
+  assert.equal(createdTx.type, "ADJUSTED");
+  assert.equal(createdTx.points, -250);
 });

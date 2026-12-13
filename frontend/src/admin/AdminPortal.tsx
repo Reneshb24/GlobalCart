@@ -678,9 +678,18 @@ export default function AdminPortal() {
   // Process refund for return
   async function handleRefundReturn(returnId: string) {
     try {
-      await api.post(`/admin/returns/${returnId}/refund`);
-      setFeedback({ type: "success", text: "Refund processed and ledger updated." });
+      const res = await api.post<{
+        refund?: { amount: string | number };
+        loyaltyAdjustment?: { pointsSubtracted: number; newBalance: number; newTier: string };
+      }>(`/admin/returns/${returnId}/refund`);
+      const ptsSub = res.data?.loyaltyAdjustment?.pointsSubtracted ?? 0;
+      const ptsText = ptsSub > 0
+        ? ` ${ptsSub} SuperCoins subtracted from customer loyalty balance (new balance: ${res.data.loyaltyAdjustment?.newBalance ?? 0}).`
+        : "";
+      setFeedback({ type: "success", text: `Refund processed and ledger updated.${ptsText}` });
       void loadReturns();
+      void loadOrders();
+      void loadDashboard();
     } catch (err) {
       setFeedback({ type: "error", text: getApiErrorMessage(err, "Failed to process refund.") });
     }
@@ -2219,7 +2228,7 @@ export default function AdminPortal() {
                                 <strong>Carrier:</strong> {shp.carrier || "Standard Courier"} &nbsp;|&nbsp;
                                 <strong>Tracking #:</strong> <code>{shp.trackingNumber || "Pending generation"}</code>
                               </div>
-                              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                                 {currentStageObj?.next && (
                                   <button
                                     type="button"
@@ -2227,6 +2236,16 @@ export default function AdminPortal() {
                                     onClick={() => void handleProgressShipment(shp.id, currentStageObj.next!)}
                                   >
                                     <CheckCircle size={14} /> Advance: {currentStageObj.nextLabel}
+                                  </button>
+                                )}
+                                {!["DELIVERED", "FAILED", "RETURNED"].includes(shp.status) && (
+                                  <button
+                                    type="button"
+                                    className="admin-btn-secondary admin-btn-sm"
+                                    style={{ color: "#b91c1c", borderColor: "#fecaca" }}
+                                    onClick={() => void handleProgressShipment(shp.id, "FAILED")}
+                                  >
+                                    Mark Failed
                                   </button>
                                 )}
                                 {shp.status === "DELIVERED" && (
@@ -2303,6 +2322,7 @@ export default function AdminPortal() {
                               <option value="FedEx">FedEx Express</option>
                               <option value="UPS">UPS Worldwide</option>
                               <option value="DHL">DHL Global</option>
+                              <option value="BlueDart">BlueDart Express</option>
                               <option value="USPS">USPS Priority</option>
                             </select>
                             <input

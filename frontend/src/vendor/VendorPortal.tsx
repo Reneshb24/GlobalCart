@@ -1184,6 +1184,60 @@ export default function VendorPortal() {
                 <span style={{ fontSize: "13px", color: "#78716c" }}>Your Order Subtotal: </span>
                 <strong style={{ fontSize: "16px" }}>${Number(selectedOrder.vendorSubtotal).toFixed(2)}</strong>
               </div>
+
+              {/* Shipment & Delivery Tracking Section */}
+              <div style={{ marginTop: "18px", paddingTop: "16px", borderTop: "1px solid #e7e5e4" }}>
+                <h4 style={{ margin: "0 0 10px", fontSize: "12px", textTransform: "uppercase", color: "#78716c" }}>
+                  Shipment & Fulfillment Tracking
+                </h4>
+                {selectedOrder.shipments && selectedOrder.shipments.length > 0 ? (
+                  selectedOrder.shipments.map((shp) => {
+                    const stages = [
+                      { key: "PREPARING", label: "Preparing" },
+                      { key: "DISPATCHED", label: "Dispatched" },
+                      { key: "IN_TRANSIT", label: "In Transit" },
+                      { key: "OUT_FOR_DELIVERY", label: "Out for Delivery" },
+                      { key: "DELIVERED", label: "Delivered" }
+                    ];
+                    const idx = stages.findIndex((s) => s.key === shp.status);
+                    return (
+                      <div key={shp.id} style={{ background: "#fafaf9", border: "1px solid #e7e5e4", borderRadius: "8px", padding: "12px", marginBottom: "8px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "10px", flexWrap: "wrap", gap: "8px" }}>
+                          <span><strong>Carrier:</strong> {shp.carrier || "Global Express"} &nbsp;|&nbsp; <strong>Tracking #:</strong> <code>{shp.trackingNumber || "Pending"}</code></span>
+                          <span className={`vendor-badge badge-${shp.status.toLowerCase()}`}>{shp.status.replace(/_/g, " ")}</span>
+                        </div>
+                        {shp.status !== "FAILED" && shp.status !== "RETURNED" && (
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: "4px" }}>
+                            {stages.map((st, sIdx) => {
+                              const done = idx >= sIdx;
+                              return (
+                                <div key={st.key} style={{ flex: 1, textAlign: "center" }}>
+                                  <div style={{
+                                    width: "22px", height: "22px", borderRadius: "50%", margin: "0 auto",
+                                    background: done ? "#10b981" : "#e7e5e4",
+                                    color: done ? "#ffffff" : "#78716c",
+                                    display: "flex", alignItems: "center", justifyContent: "center",
+                                    fontSize: "10px", fontWeight: 700
+                                  }}>
+                                    {done ? "✓" : sIdx + 1}
+                                  </div>
+                                  <div style={{ fontSize: "10px", marginTop: "4px", color: done ? "#166534" : "#a8a29e", fontWeight: done ? 600 : 400 }}>
+                                    {st.label}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p style={{ fontSize: "12px", color: "#78716c", margin: 0 }}>
+                    No carrier shipment dispatched yet. Warehouse/Admin will initialize tracking upon dispatch.
+                  </p>
+                )}
+              </div>
             </div>
             <div className="vendor-modal-footer">
               <button className="vendor-btn-secondary" onClick={() => setSelectedOrder(null)}>
